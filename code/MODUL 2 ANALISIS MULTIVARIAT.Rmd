@@ -1,0 +1,232 @@
+---
+title: "MODUL 2 ANALISIS PENGARUH GAYA HIDUP DIGITAL TERHADAP KESEHATAN MENTAL GEN Z"
+author: "Celine Nurhidayah Santoso(24031554033),
+         Dista Ishlahul Amalia(24031554063),
+         Dessy Saputri(24031554190)"
+date: "2026-03-30"
+output: html_document
+---
+```{r, echo=FALSE}
+library(htmltools)
+
+tags$style(HTML("
+  body {
+    font-family: 'Times New Roman';
+    font-size: 12px;
+  }
+  h1, h2, h3 {
+    font-family: 'Times New Roman';
+    font-weight: bold;
+  }
+"))
+```
+## LIBRARY
+```{r}
+library(tidyverse)
+library(biotools)
+library(MVN)
+library(car)
+library(ggplot2)
+```
+## LOAD DATA
+```{r}
+# Load data
+data <- read.csv("genz_mental_wellness_synthetic_dataset.csv")
+```
+## CEK STRUKTUR & MISSING VALUE
+```{r}
+str(data)
+head(data)
+
+# missing value
+sum(is.na(data))
+colSums(is.na(data))
+```
+## TIPE DATA
+```{r}
+# Variabel numerik
+num_data <- data[, sapply(data, is.numeric)]
+
+# Variabel kategorik
+cat_data <- data[, sapply(data, is.character)]
+
+#variabel Y1, Y2
+Y <- data[, c("Anxiety_Score", "Emotional_Fatigue_Score")]
+
+# Variabel X (exclude Y)
+X <- num_data[, !(names(num_data) %in% c("Anxiety_Score", "Emotional_Fatigue_Score"))]
+
+# Lihat ringkasan X
+summary(X)
+```
+## FITUR SELECTION
+```{r}
+# Korelasi semua X dengan Y
+cor_X_Y1 <- cor(X, Y$Anxiety_Score)
+cor_X_Y2 <- cor(X, Y$Emotional_Fatigue_Score)
+
+# Gabungkan korelasi dan urutkan
+cor_summary <- data.frame(
+  Variable = names(X),
+  Cor_Y1 = cor_X_Y1,
+  Cor_Y2 = cor_X_Y2
+)
+
+# Hitung rata-rata korelasi absolute
+cor_summary$Mean_Cor <- rowMeans(abs(cor_summary[, c("Cor_Y1", "Cor_Y2")]))
+
+# Urutkan dari yang paling tinggi
+cor_summary <- cor_summary[order(-cor_summary$Mean_Cor), ]
+cor_summary
+
+#variabel hasil fitur selection X
+X <- data[, c(
+  "Mood_Stability_Score",
+  "Motivation_Level",
+  "Overthinking_Score",
+  "Daily_Sleep_Hours"
+)]
+```
+## ANOVA (UNIVARIAT)
+```{r}
+aov1 <- aov(Anxiety_Score ~ Gender, data = data)
+summary(aov1)
+
+aov2 <- aov(Emotional_Fatigue_Score ~ Gender, data = data)
+summary(aov2)
+```
+## MANOVA (MULTIVARIAT)
+```{r}
+manova_model <- manova(
+  cbind(Anxiety_Score, Emotional_Fatigue_Score) ~ Gender,
+  data = data
+)
+
+summary(manova_model, test = "Wilks")
+summary.aov(manova_model)
+```
+## UJI NORMALITAS
+```{r}
+set.seed(10)
+sample_data <- data[sample(nrow(data), 5000), ]
+
+shapiro.test(sample_data$Anxiety_Score)
+shapiro.test(sample_data$Emotional_Fatigue_Score)
+```
+## UJI HOMOGENITAS
+```{r}
+Y <- data[, c("Anxiety_Score", "Emotional_Fatigue_Score")]
+boxM(Y, interaction(data$Gender, data$Burnout_Risk))
+```
+## MANCOVA (MULTIVARIAT + COVARIATE)
+```{r}
+mancova_model <- manova(
+  cbind(Anxiety_Score, Emotional_Fatigue_Score) ~ 
+    Gender +
+   Mood_Stability_Score +
+   Motivation_Level +
+   Overthinking_Score +
+   Daily_Sleep_Hours +
+   Sleep_Quality_Score +
+   Sleep_Quality_Score +
+   Screen_Time_Hours +
+   Daily_Social_Media_Hours,
+  data = data
+)
+
+summary(mancova_model, test = "Wilks")
+summary.aov(mancova_model)
+```
+## VISUALISASI
+```{r}
+#Visualisasi anova 
+# Anxiety Score
+ggplot(data, aes(x = Anxiety_Score)) +
+  geom_histogram(bins = 30, fill = "lightblue", color = "black") +
+  facet_wrap(~ Gender) +
+  labs(
+    title = "Distribusi Anxiety Score berdasarkan Gender",
+    x = "Anxiety Score",
+    y = "Frekuensi"
+  ) +
+  theme_minimal() +
+  theme(panel.grid = element_blank())
+
+# Emotional Fatigue Score
+ggplot(data, aes(x = Emotional_Fatigue_Score)) +
+  geom_histogram(bins = 30, fill = "lightcoral", color = "black") +
+  facet_wrap(~ Gender) +
+  labs(
+    title = "Distribusi Emotional Fatigue Score berdasarkan Gender",
+    x = "Emotional Fatigue Score",
+    y = "Frekuensi"
+  ) +
+  theme_minimal() +
+  theme(panel.grid = element_blank())
+
+#visualisasi manova
+data_long <- data %>%
+  pivot_longer(
+    cols = c(Anxiety_Score, Emotional_Fatigue_Score),
+    names_to = "Variable",
+    values_to = "Score"
+  )
+
+ggplot(data_long, aes(x = Score)) +
+  geom_histogram(bins = 30, fill = "lightpink", color = "black") +
+  facet_grid(Variable ~ Gender) +
+  labs(
+    title = "Distribusi Anxiety dan Emotional Fatigue berdasarkan Gender",
+    x = "Score",
+    y = "Frekuensi"
+  ) +
+  theme_classic()
+
+#visualisasi mancova
+# Model linear (adjust covariates)
+model_adj_A <- lm(Anxiety_Score ~ 
+                    Mood_Stability_Score +
+                    Motivation_Level +
+                    Overthinking_Score +
+                    Daily_Sleep_Hours, data = data)
+
+model_adj_E <- lm(Emotional_Fatigue_Score ~ 
+                    Mood_Stability_Score +
+                    Motivation_Level +
+                    Overthinking_Score +
+                    Daily_Sleep_Hours, data = data)
+
+# Ambil residual
+data$Adj_Anxiety <- residuals(model_adj_A)
+data$Adj_Emotional <- residuals(model_adj_E)
+
+# Long format
+data_adj_long <- data %>%
+  pivot_longer(
+    cols = c(Adj_Anxiety, Adj_Emotional),
+    names_to = "Variable",
+    values_to = "Score"
+  )
+
+# Summary
+summary_adj <- data_adj_long %>%
+  group_by(Gender, Variable) %>%
+  summarise(
+    mean_score = mean(Score),
+    se = sd(Score)/sqrt(n()),
+    .groups = "drop"
+  )
+
+# Plot
+ggplot(summary_adj, aes(x = Gender, y = mean_score, fill = Gender)) +
+  geom_bar(stat = "identity", width = 0.6) +
+  geom_errorbar(aes(ymin = mean_score - se, ymax = mean_score + se), width = 0.2) +
+  facet_wrap(~ Variable, scales = "free_y") +
+  labs(
+    title = "Adjusted Mean (MANCOVA) setelah Kontrol Covariate",
+    x = "Gender",
+    y = "Adjusted Score"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
